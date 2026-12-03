@@ -1,5 +1,6 @@
 import { generateScorsDeviceId } from "./scorsToken.js";
 import { fetchViaSocketProxy } from "./socketProxy.js";
+import { checkRestrictedTld } from "./tldRestrict.js";
 
 const GITHUB_BANLIST_URL = "https://raw.githubusercontent.com/z6sGD/SCORS/main/banlist.json";
 
@@ -604,6 +605,11 @@ export async function handleScorsRequest(request, env = {}) {
     const hostname = targetUrl.hostname.toLowerCase();
     if (["localhost", "127.0.0.1", "0.0.0.0", "::1"].includes(hostname) || hostname.endsWith(".local")) {
       return new Response(JSON.stringify({ error: "Forbidden target host" }), { status: 403, headers: corsHeaders });
+    }
+
+    const restrictedResponse = checkRestrictedTld(hostname, reqUrl.origin, corsHeaders);
+    if (restrictedResponse) {
+      return restrictedResponse;
     }
 
     const fetchDest = (request.headers.get("sec-fetch-dest") || "").toLowerCase();
