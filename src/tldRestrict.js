@@ -52,10 +52,11 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
 
   let matchedRule = null;
   let blockType = "Domain";
+  let isPlural = true;
 
-  // 1. Check TLDs & Domains (e.g., ".gov", ".space", ".us.com")
+  // 1. Check TLDs & Domains
   const matchedDomain = rules.domains.find((entry) => {
-    const normalized = entry.toLowerCase().trim();
+    const normalized = String(entry).toLowerCase().trim();
     if (!normalized) return false;
     const bare = normalized.startsWith(".") ? normalized.slice(1) : normalized;
     return cleanHost === bare || cleanHost.endsWith(`.${bare}`);
@@ -63,12 +64,13 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
   if (matchedDomain) {
     matchedRule = `${matchedDomain} domains`;
     blockType = "Domain";
+    isPlural = true;
   }
 
-  // 2. Check Subdomain Prefixes (e.g., "admin." matches "admin.site.com" & "www.admin.site.com")
+  // 2. Check Subdomains
   if (!matchedRule) {
     const matchedSubdomain = rules.subdomains.find((prefix) => {
-      const normalizedPrefix = prefix.toLowerCase().trim().replace(/^\.+/, "");
+      const normalizedPrefix = String(prefix).toLowerCase().trim().replace(/^\.+/, "");
       if (!normalizedPrefix) return false;
       const withDot = normalizedPrefix.endsWith(".") ? normalizedPrefix : `${normalizedPrefix}.`;
       return (
@@ -80,13 +82,14 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     if (matchedSubdomain) {
       matchedRule = `${matchedSubdomain}* subdomains`;
       blockType = "Domain";
+      isPlural = true;
     }
   }
 
-  // 3. Check Exact Host + Path Rules (e.g., "stage.finassets.io/api")
+  // 3. Check Exact Host + Path (Singular!)
   if (!matchedRule) {
     const matchedExact = rules.exact.find((rule) => {
-      const normalizedRule = rule
+      const normalizedRule = String(rule)
         .toLowerCase()
         .trim()
         .replace(/^https?:\/\//, "")
@@ -102,13 +105,14 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     if (matchedExact) {
       matchedRule = matchedExact;
       blockType = "URL";
+      isPlural = false;
     }
   }
 
-  // 4. Check Path Keywords (e.g., "/admin", "/wp-login")
+  // 4. Check Path Keywords
   if (!matchedRule) {
     const matchedPath = rules.paths.find((keyword) => {
-      const normalizedKw = keyword.toLowerCase().trim().replace(/\/+$/, "");
+      const normalizedKw = String(keyword).toLowerCase().trim().replace(/\/+$/, "");
       if (!normalizedKw) return false;
       const withSlash = normalizedKw.startsWith("/") ? normalizedKw : `/${normalizedKw}`;
       return (
@@ -123,12 +127,16 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     if (matchedPath) {
       matchedRule = `*${matchedPath} paths`;
       blockType = "URL";
+      isPlural = true;
     }
   }
 
   if (!matchedRule) {
     return null;
   }
+
+  const haveHas = isPlural ? "have" : "has";
+  const areIs = isPlural ? "are" : "is";
 
   const restrictedHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -154,8 +162,8 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
 <body>
   <div class="card">
     <div class="badge">${blockType} Blacklisted</div>
-    <h1><code>${matchedRule}</code> have been restricted</h1>
-    <p><strong>${matchedRule}</strong> are blacklisted due to suspicious requests from multiple IPs.</p>
+    <h1><code>${matchedRule}</code> ${haveHas} been restricted</h1>
+    <p><strong>${matchedRule}</strong> ${areIs} blacklisted due to suspicious requests from multiple IPs.</p>
     <p>Is your website blocked? Submit an appeal <a href="https://github.com/z6sGD/SCORS/issues" target="_blank" rel="noopener noreferrer">here</a>.</p>
     <a href="${proxyOrigin}/" class="btn">Return to SCORS</a>
   </div>
