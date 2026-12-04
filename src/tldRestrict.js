@@ -1,7 +1,7 @@
 const DEFAULT_RULES = {
   domains: [".gov", ".space", ".mil"],
   subdomains: ["admin."],
-  paths: ["/admin", "/wp-admin", "/wp-login.php"],
+  paths: ["/admin", "/wp-admin", "/wp-login"],
   exact: ["stage.finassets.io/api"],
 };
 
@@ -25,15 +25,38 @@ async function getBlocklistRules(env) {
 
 export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeaders = {}) {
   const rules = await getBlocklistRules(env);
-  const cleanHost = (targetUrl.hostname || "").toLowerCase().trim();
-  const cleanPath = (targetUrl.pathname || "/").toLowerCase();
-  const fullHostAndPath = `${cleanHost}${cleanPath}`;
+
+  // Support both a URL object and a raw URL/hostname string
+  let parsedUrl;
+  try {
+    parsedUrl =
+      targetUrl instanceof URL
+        ? targetUrl
+        : new URL(/^https?:\/\//i.test(String(targetUrl)) ? String(targetUrl) : `https://${targetUrl}`);
+  } catch (_) {
+    return null;
+  }
+
+  const cleanHost = (parsedUrl.hostname || "").toLowerCase().trim();
+  const hostWithoutWww = cleanHost.startsWith("www.") ? cleanHost.slice(4) : cleanHost;
+
+  let decodedPathname = parsedUrl.pathname || "/";
+  try {
+    decodedPathname = decodeURIComponent(decodedPathname);
+  } catch (_) {}
+  const cleanPath = decodedPathname.toLowerCase();
+  const normalizedPath = cleanPath.length > 1 ? cleanPath.replace(/\/+$/, "") : cleanPath;
+
+  const fullHostAndPath = `${cleanHost}${normalizedPath}`;
+  const fullNoWwwAndPath = `${hostWithoutWww}${normalizedPath}`;
 
   let matchedRule = null;
   let blockType = "Domain";
 
+  // 1. Check TLDs & Domains (e.g., ".gov", ".space", ".us.com")
   const matchedDomain = rules.domains.find((entry) => {
     const normalized = entry.toLowerCase().trim();
+    if (!normalized) return false;
     const bare = normalized.startsWith(".") ? normalized.slice(1) : normalized;
     return cleanHost === bare || cleanHost.endsWith(`.${bare}`);
   });
@@ -42,11 +65,17 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     blockType = "Domain";
   }
 
+  // 2. Check Subdomain Prefixes (e.g., "admin." matches "admin.site.com" & "www.admin.site.com")
   if (!matchedRule) {
     const matchedSubdomain = rules.subdomains.find((prefix) => {
-      const normalizedPrefix = prefix.toLowerCase().trim();
+      const normalizedPrefix = prefix.toLowerCase().trim().replace(/^\.+/, "");
+      if (!normalizedPrefix) return false;
       const withDot = normalizedPrefix.endsWith(".") ? normalizedPrefix : `${normalizedPrefix}.`;
-      return cleanHost.startsWith(withDot);
+      return (
+        cleanHost.startsWith(withDot) ||
+        hostWithoutWww.startsWith(withDot) ||
+        cleanHost.includes(`.${withDot}`)
+      );
     });
     if (matchedSubdomain) {
       matchedRule = `${matchedSubdomain}* subdomains`;
@@ -54,10 +83,21 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     }
   }
 
+  // 3. Check Exact Host + Path Rules (e.g., "stage.finassets.io/api")
   if (!matchedRule) {
     const matchedExact = rules.exact.find((rule) => {
-      const normalizedRule = rule.toLowerCase().trim().replace(/^https?:\/\//, "");
-      return fullHostAndPath === normalizedRule || fullHostAndPath.startsWith(`${normalizedRule}/`);
+      const normalizedRule = rule
+        .toLowerCase()
+        .trim()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/+$/, "");
+      if (!normalizedRule) return false;
+      return (
+        fullHostAndPath === normalizedRule ||
+        fullHostAndPath.startsWith(`${normalizedRule}/`) ||
+        fullNoWwwAndPath === normalizedRule ||
+        fullNoWwwAndPath.startsWith(`${normalizedRule}/`)
+      );
     });
     if (matchedExact) {
       matchedRule = matchedExact;
@@ -65,17 +105,19 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     }
   }
 
+  // 4. Check Path Keywords (e.g., "/admin", "/wp-login")
   if (!matchedRule) {
     const matchedPath = rules.paths.find((keyword) => {
-      const normalizedKw = keyword.toLowerCase().trim();
+      const normalizedKw = keyword.toLowerCase().trim().replace(/\/+$/, "");
+      if (!normalizedKw) return false;
       const withSlash = normalizedKw.startsWith("/") ? normalizedKw : `/${normalizedKw}`;
       return (
-        cleanPath === withSlash ||
-        cleanPath.startsWith(`${withSlash}/`) ||
-        cleanPath.startsWith(`${withSlash}.`) ||
-        cleanPath.includes(`${withSlash}/`) ||
-        cleanPath.includes(`${withSlash}.`) ||
-        cleanPath.endsWith(withSlash)
+        normalizedPath === withSlash ||
+        normalizedPath.startsWith(`${withSlash}/`) ||
+        normalizedPath.startsWith(`${withSlash}.`) ||
+        normalizedPath.includes(`${withSlash}/`) ||
+        normalizedPath.includes(`${withSlash}.`) ||
+        normalizedPath.endsWith(withSlash)
       );
     });
     if (matchedPath) {
@@ -128,3 +170,5 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
     },
   });
 }
+
+export const checkRestrictedTld = checkRestrictedUrl;
