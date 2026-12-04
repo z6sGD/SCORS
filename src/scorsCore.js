@@ -1,6 +1,6 @@
 import { generateScorsDeviceId } from "./scorsToken.js";
 import { fetchViaSocketProxy } from "./socketProxy.js";
-import { checkRestrictedTld } from "./tldRestrict.js";
+import { checkRestrictedUrl } from "./tldRestrict.js";
 
 const GITHUB_BANLIST_URL = "https://raw.githubusercontent.com/z6sGD/SCORS/main/banlist.json";
 
