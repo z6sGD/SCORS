@@ -1,7 +1,7 @@
 const DEFAULT_RULES = {
   domains: [".gov", ".space", ".mil"],
   subdomains: ["admin."],
-  paths: ["/admin", "/wp-admin"],
+  paths: ["/admin", "/wp-admin", "/wp-login.php"],
   exact: ["stage.finassets.io/api"],
 };
 
@@ -72,7 +72,9 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
       return (
         cleanPath === withSlash ||
         cleanPath.startsWith(`${withSlash}/`) ||
+        cleanPath.startsWith(`${withSlash}.`) ||
         cleanPath.includes(`${withSlash}/`) ||
+        cleanPath.includes(`${withSlash}.`) ||
         cleanPath.endsWith(withSlash)
       );
     });
