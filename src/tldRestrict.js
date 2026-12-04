@@ -1,14 +1,88 @@
-export const BLOCKED_DOMAINS = [".gov", ".space", ".mil", ".us.com"];
+const DEFAULT_RULES = {
+  domains: [".gov", ".space", ".mil"],
+  subdomains: ["admin."],
+  paths: ["/admin", "/wp-admin"],
+  exact: ["stage.finassets.io/api"],
+};
 
-export function checkRestrictedTld(hostname, proxyOrigin, corsHeaders = {}) {
-  const cleanHost = (hostname || "").toLowerCase().trim();
-  const matchedTld = BLOCKED_DOMAINS.find((entry) => {
+async function getBlocklistRules(env) {
+  if (env && env.SCORS_BANLIST) {
+    try {
+      const raw = await env.SCORS_BANLIST.get("config:domain_blocklist", { cacheTtl: 60 });
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          domains: Array.isArray(parsed.domains) ? parsed.domains : DEFAULT_RULES.domains,
+          subdomains: Array.isArray(parsed.subdomains) ? parsed.subdomains : DEFAULT_RULES.subdomains,
+          paths: Array.isArray(parsed.paths) ? parsed.paths : DEFAULT_RULES.paths,
+          exact: Array.isArray(parsed.exact) ? parsed.exact : DEFAULT_RULES.exact,
+        };
+      }
+    } catch (_) {}
+  }
+  return DEFAULT_RULES;
+}
+
+export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeaders = {}) {
+  const rules = await getBlocklistRules(env);
+  const cleanHost = (targetUrl.hostname || "").toLowerCase().trim();
+  const cleanPath = (targetUrl.pathname || "/").toLowerCase();
+  const fullHostAndPath = `${cleanHost}${cleanPath}`;
+
+  let matchedRule = null;
+  let blockType = "Domain";
+
+  const matchedDomain = rules.domains.find((entry) => {
     const normalized = entry.toLowerCase().trim();
     const bare = normalized.startsWith(".") ? normalized.slice(1) : normalized;
     return cleanHost === bare || cleanHost.endsWith(`.${bare}`);
   });
+  if (matchedDomain) {
+    matchedRule = `${matchedDomain} domains`;
+    blockType = "Domain";
+  }
 
-  if (!matchedTld) {
+  if (!matchedRule) {
+    const matchedSubdomain = rules.subdomains.find((prefix) => {
+      const normalizedPrefix = prefix.toLowerCase().trim();
+      const withDot = normalizedPrefix.endsWith(".") ? normalizedPrefix : `${normalizedPrefix}.`;
+      return cleanHost.startsWith(withDot);
+    });
+    if (matchedSubdomain) {
+      matchedRule = `${matchedSubdomain}* subdomains`;
+      blockType = "Domain";
+    }
+  }
+
+  if (!matchedRule) {
+    const matchedExact = rules.exact.find((rule) => {
+      const normalizedRule = rule.toLowerCase().trim().replace(/^https?:\/\//, "");
+      return fullHostAndPath === normalizedRule || fullHostAndPath.startsWith(`${normalizedRule}/`);
+    });
+    if (matchedExact) {
+      matchedRule = matchedExact;
+      blockType = "URL";
+    }
+  }
+
+  if (!matchedRule) {
+    const matchedPath = rules.paths.find((keyword) => {
+      const normalizedKw = keyword.toLowerCase().trim();
+      const withSlash = normalizedKw.startsWith("/") ? normalizedKw : `/${normalizedKw}`;
+      return (
+        cleanPath === withSlash ||
+        cleanPath.startsWith(`${withSlash}/`) ||
+        cleanPath.includes(`${withSlash}/`) ||
+        cleanPath.endsWith(withSlash)
+      );
+    });
+    if (matchedPath) {
+      matchedRule = `*${matchedPath} paths`;
+      blockType = "URL";
+    }
+  }
+
+  if (!matchedRule) {
     return null;
   }
 
@@ -17,7 +91,7 @@ export function checkRestrictedTld(hostname, proxyOrigin, corsHeaders = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Domain Restricted - SCORS</title>
+  <title>${blockType} Restricted - SCORS</title>
   <link rel="icon" type="image/x-icon" href="${proxyOrigin}/assets/favicon.ico">
   <style>
     * { box-sizing: border-box; }
@@ -35,9 +109,9 @@ export function checkRestrictedTld(hostname, proxyOrigin, corsHeaders = {}) {
 </head>
 <body>
   <div class="card">
-    <div class="badge">Domain Blocked</div>
-    <h1><code>${matchedTld}</code> domains have been restricted</h1>
-    <p><strong>${matchedTld}</strong> domains are blacklisted due to suspicious requests from multiple IPs.</p>
+    <div class="badge">${blockType} Blacklisted</div>
+    <h1><code>${matchedRule}</code> have been restricted</h1>
+    <p><strong>${matchedRule}</strong> are blacklisted due to suspicious requests from multiple IPs.</p>
     <p>Is your website blocked? Submit an appeal <a href="https://github.com/z6sGD/SCORS/issues" target="_blank" rel="noopener noreferrer">here</a>.</p>
     <a href="${proxyOrigin}/" class="btn">Return to SCORS</a>
   </div>
