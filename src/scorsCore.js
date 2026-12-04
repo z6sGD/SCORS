@@ -607,7 +607,7 @@ export async function handleScorsRequest(request, env = {}) {
       return new Response(JSON.stringify({ error: "Forbidden target host" }), { status: 403, headers: corsHeaders });
     }
 
-    const restrictedResponse = checkRestrictedTld(hostname, reqUrl.origin, corsHeaders);
+    const restrictedResponse = await checkRestrictedUrl(targetUrl, reqUrl.origin, env, corsHeaders);
     if (restrictedResponse) {
       return restrictedResponse;
     }
