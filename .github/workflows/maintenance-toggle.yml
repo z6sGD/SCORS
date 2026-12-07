@@ -1,0 +1,30 @@
+name: Auto Maintenance Mode on Push
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - ".github/**"
+      - "README.md"
+
+jobs:
+  toggle-maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable Maintenance Mode
+        run: |
+          curl -fsS -X PUT "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CF_ACCOUNT_ID }}/storage/kv/namespaces/${{ secrets.CF_KV_NAMESPACE_ID }}/values/config:maintenance" \
+            -H "Authorization: Bearer ${{ secrets.CF_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":true,"message":"SCORS is deploying a new update. Back in 60 seconds!"}'
+
+      - name: Wait for Cloudflare Build & Edge Propagation
+        run: sleep 45
+
+      - name: Disable Maintenance Mode
+        if: always()
+        run: |
+          curl -fsS -X PUT "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CF_ACCOUNT_ID }}/storage/kv/namespaces/${{ secrets.CF_KV_NAMESPACE_ID }}/values/config:maintenance" \
+            -H "Authorization: Bearer ${{ secrets.CF_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":false}'
