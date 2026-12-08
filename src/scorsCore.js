@@ -2,6 +2,7 @@ import { generateScorsDeviceId } from "./scorsToken.js";
 import { fetchViaSocketProxy } from "./socketProxy.js";
 import { checkRestrictedUrl } from "./tldRestrict.js";
 import { checkMaintenanceMode } from "./maintenance.js";
+import { handleDevAuthRequest, getDevModeClientShim } from "./devMode.js";
 
 const GITHUB_BANLIST_URL = "https://raw.githubusercontent.com/z6sGD/SCORS/main/banlist.json";
 
@@ -293,6 +294,10 @@ export async function handleScorsRequest(request, env = {}) {
 
   if (origin !== "*") corsHeaders["Access-Control-Allow-Credentials"] = "true";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+
+  if (reqUrl.pathname === "/__scors_dev_auth" && request.method === "POST") {
+    return handleDevAuthRequest(request, env, corsHeaders);
+  }
 
   const maintenanceResponse = await checkMaintenanceMode(reqUrl, env, corsHeaders);
     if (maintenanceResponse) {
