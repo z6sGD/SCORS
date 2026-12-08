@@ -102,7 +102,6 @@ export function getDevModeClientShim() {
     if (isOpen && activeTab === "network") renderNetwork();
   }
 
-  // 1. Runtime & Unhandled Promise Errors
   window.addEventListener("error", (e) => {
     const loc = e.filename ? e.filename.split("/").pop() + ":" + e.lineno : "Script";
     pushLog("error", "RUNTIME", loc, e.message);
@@ -113,7 +112,6 @@ export function getDevModeClientShim() {
     pushLog("error", "RUNTIME", "Promise", reason);
   });
 
-  // 2. Console Interceptors
   const origLog = console.log;
   const origWarn = console.warn;
   const origError = console.error;
@@ -131,7 +129,6 @@ export function getDevModeClientShim() {
     return origError.apply(this, args);
   };
 
-  // 3. Fetch & XHR Interceptors
   const origFetch = window.fetch;
   window.fetch = async function(input, init) {
     const url = typeof input === "string" ? input : (input?.url || "unknown");
@@ -177,7 +174,17 @@ export function getDevModeClientShim() {
     return origXhrSend.apply(this, arguments);
   };
 
-  // 4. Glowing Toggle Ball Next to GitHub Icon
+  function syncFloatingPositions() {
+    const ghBtn = document.getElementById("scors-github-float-btn");
+    if (isOpen) {
+      if (ghBtn) ghBtn.style.bottom = "356px";
+      if (ballBtn) ballBtn.style.bottom = "373px";
+    } else {
+      if (ghBtn) ghBtn.style.bottom = "16px";
+      if (ballBtn) ballBtn.style.bottom = "33px";
+    }
+  }
+
   function injectToggleBall() {
     if (ballBtn && document.contains(ballBtn)) return;
 
@@ -186,11 +193,10 @@ export function getDevModeClientShim() {
     ballBtn.title = "Toggle SCORS DevTools (Ctrl+Shift+X)";
     ballBtn.setAttribute("aria-label", "Toggle SCORS DevTools");
     ballBtn.style.cssText =
-      "width:14px;height:14px;border-radius:9999px;border:2px solid #202124;" +
-      "background:radial-gradient(circle at 35% 35%, #8ab4f8, #1a73e8);" +
-      "box-shadow:0 0 8px rgba(138,180,248,0.85), 0 0 14px rgba(26,115,232,0.6);" +
-      "cursor:pointer;padding:0;margin-left:8px;display:inline-flex;align-items:center;" +
-      "justify-content:center;vertical-align:middle;transition:transform 0.15s, box-shadow 0.15s;z-index:2147483646;";
+      "position:fixed;bottom:33px;left:72px;width:16px;height:16px;border-radius:9999px;" +
+      "border:2px solid #202124;background:radial-gradient(circle at 35% 35%, #8ab4f8, #1a73e8);" +
+      "box-shadow:0 0 8px rgba(138,180,248,0.9), 0 0 16px rgba(26,115,232,0.7);" +
+      "cursor:pointer;padding:0;transition:transform 0.15s, bottom 0.15s;z-index:2147483647;";
 
     ballBtn.addEventListener("mouseenter", () => {
       ballBtn.style.transform = "scale(1.25)";
@@ -204,58 +210,8 @@ export function getDevModeClientShim() {
       toggleDrawer();
     });
 
-    // Locate GitHub icon/link in header/nav to dock right beside it
-    const ghTarget = document.querySelector(
-      'a[href*="github.com"], [aria-label*="GitHub" i], [title*="GitHub" i], .github-icon, #github-link'
-    );
-    if (ghTarget && ghTarget.parentElement) {
-      ghTarget.insertAdjacentElement("afterend", ballBtn);
-    } else {
-      // Fallback: fixed top-right dock if no GitHub icon exists on the proxied site
-      ballBtn.style.position = "fixed";
-      ballBtn.style.top = "14px";
-      ballBtn.style.right = "14px";
-      ballBtn.style.marginLeft = "0";
-      document.documentElement.appendChild(ballBtn);
-    }
-  }
-
-  // 5. DOM Tree & Styles Renderer (Elements Tab)
-  function buildDomTreeHtml(el, depth) {
-    if (!el || el.nodeType !== 1 || depth > 4) return "";
-    if (el.id === "__scors_devtools" || el.id === "__scors_dev_modal" || el.id === "__scors_dev_ball") return "";
-
-    const tag = el.tagName.toLowerCase();
-    const attrs = Array.from(el.attributes || [])
-      .slice(0, 4)
-      .map((a) => ' <span style="color:#9aa0a6;">' + escapeHtml(a.name) + '</span>="<span style="color:#f28b82;">' + escapeHtml(a.value.slice(0, 45)) + '</span>"')
-      .join("");
-
-    const children = Array.from(el.children || []).filter(
-      (c) => c.id !== "__scors_devtools" && c.id !== "__scors_dev_modal" && c.id !== "__scors_dev_ball"
-    );
-    const pad = depth * 14;
-    const isSelected = selectedDomEl === el;
-    const rowBg = isSelected ? "#28323e" : "transparent";
-
-    if (!children.length) {
-      const text = (el.textContent || "").trim().slice(0, 40);
-      return '<div data-scors-node="1" style="padding:2px 6px 2px ' + (pad + 12) + 'px;background:' + rowBg + ';cursor:pointer;white-space:nowrap;">' +
-        '<span style="color:#8ab4f8;">&lt;' + tag + '</span>' + attrs + '<span style="color:#8ab4f8;">&gt;</span>' +
-        (text ? '<span style="color:#e8eaed;">' + escapeHtml(text) + '</span>' : "") +
-        '<span style="color:#8ab4f8;">&lt;/' + tag + '&gt;</span>' +
-      '</div>';
-    }
-
-    const inner = children.map((c) => buildDomTreeHtml(c, depth + 1)).join("");
-    return '<div>' +
-      '<div data-scors-node="1" style="padding:2px 6px 2px ' + pad + 'px;background:' + rowBg + ';cursor:pointer;white-space:nowrap;">' +
-        '<span style="color:#9aa0a6;margin-right:4px;">&#9662;</span>' +
-        '<span style="color:#8ab4f8;">&lt;' + tag + '</span>' + attrs + '<span style="color:#8ab4f8;">&gt;</span>' +
-      '</div>' +
-      inner +
-      '<div style="padding:2px 6px 2px ' + (pad + 12) + 'px;color:#8ab4f8;white-space:nowrap;">&lt;/' + tag + '&gt;</div>' +
-    '</div>';
+    document.documentElement.appendChild(ballBtn);
+    syncFloatingPositions();
   }
 
   function renderElements() {
@@ -266,7 +222,6 @@ export function getDevModeClientShim() {
 
     if (!selectedDomEl) selectedDomEl = document.body;
 
-    // Map DOM nodes to clickable rows
     const nodeMap = [];
     function walk(el, depth) {
       if (!el || el.nodeType !== 1 || depth > 4) return "";
@@ -386,7 +341,6 @@ export function getDevModeClientShim() {
     }).join("");
   }
 
-  // 6. Chrome DevTools Dark UI Drawer (1:1 Palette)
   function buildDrawerUI() {
     if (drawerEl) return;
     drawerEl = document.createElement("div");
@@ -418,7 +372,6 @@ export function getDevModeClientShim() {
       .join("");
 
     drawerEl.innerHTML =
-      // Top Chrome DevTools Tab Strip
       '<div style="display:flex;align-items:center;justify-content:space-between;background:#292a2d;border-bottom:1px solid #3c4043;padding:0 8px;height:29px;user-select:none;">' +
         '<div style="display:flex;align-items:center;overflow-x:auto;">' +
           '<button id="__scors_pick_el" title="Select an element in the page to inspect it" style="background:transparent;border:none;color:#9aa0a6;padding:4px 8px;cursor:pointer;font-size:13px;">&#9635;</button>' +
@@ -431,14 +384,10 @@ export function getDevModeClientShim() {
           '<button id="__scors_close_btn" title="Close DevTools" style="background:transparent;border:none;color:#9aa0a6;font-size:16px;line-height:1;cursor:pointer;padding:0 4px;">&times;</button>' +
         '</div>' +
       '</div>' +
-
-      // Panel: Elements
       '<div data-dev-panel="elements" style="flex:1;display:flex;overflow:hidden;">' +
         '<div id="__scors_dom_tree" style="flex:1;overflow:auto;padding:6px 4px;border-right:1px solid #3c4043;line-height:1.45;"></div>' +
         '<div id="__scors_styles_pane" style="width:320px;max-width:45vw;overflow:auto;background:#202124;"></div>' +
       '</div>' +
-
-      // Panel: Console
       '<div data-dev-panel="console" style="flex:1;display:none;flex-direction:column;overflow:hidden;">' +
         '<div id="__scors_console_list" style="flex:1;overflow-y:auto;"></div>' +
         '<div style="display:flex;align-items:center;border-top:1px solid #3c4043;padding:4px 8px;background:#202124;">' +
@@ -446,8 +395,6 @@ export function getDevModeClientShim() {
           '<input id="__scors_repl_input" type="text" placeholder="Evaluate JavaScript expression..." style="flex:1;background:transparent;border:none;color:#e8eaed;font-family:inherit;font-size:12px;outline:none;" />' +
         '</div>' +
       '</div>' +
-
-      // Panel: Network
       '<div data-dev-panel="network" style="flex:1;display:none;overflow:auto;">' +
         '<table style="width:100%;border-collapse:collapse;text-align:left;font-size:12px;">' +
           '<thead><tr style="background:#292a2d;color:#9aa0a6;border-bottom:1px solid #3c4043;">' +
@@ -459,8 +406,6 @@ export function getDevModeClientShim() {
           '<tbody id="__scors_net_rows"></tbody>' +
         '</table>' +
       '</div>' +
-
-      // Panel: Settings
       '<div data-dev-panel="settings" style="flex:1;display:none;padding:18px;overflow:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;">' +
         '<div style="max-width:540px;display:flex;flex-direction:column;gap:14px;">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;background:#292a2d;border:1px solid #3c4043;border-radius:6px;padding:12px 16px;">' +
@@ -475,20 +420,16 @@ export function getDevModeClientShim() {
           '</div>' +
         '</div>' +
       '</div>' +
-
-      // Panel: Placeholder for remaining Chrome DevTools tabs
       '<div data-dev-panel="placeholder" style="flex:1;display:none;align-items:center;justify-content:center;color:#9aa0a6;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;">' +
         'SCORS Lightweight DevTools &mdash; Switch to Elements, Console, Network, or Settings.' +
       '</div>';
 
     document.documentElement.appendChild(drawerEl);
 
-    // Tab switching
     drawerEl.querySelectorAll("[data-dev-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.getAttribute("data-dev-tab")));
     });
 
-    // Interactive element picker
     let picking = false;
     const pickBtn = drawerEl.querySelector("#__scors_pick_el");
     pickBtn.addEventListener("click", () => {
@@ -506,7 +447,6 @@ export function getDevModeClientShim() {
       switchTab("elements");
     }, true);
 
-    // Console REPL input
     const replInput = drawerEl.querySelector("#__scors_repl_input");
     replInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && replInput.value.trim()) {
@@ -522,7 +462,6 @@ export function getDevModeClientShim() {
       }
     });
 
-    // Clear & Close buttons
     drawerEl.querySelector("#__scors_clear_btn").addEventListener("click", () => {
       logs.length = 0;
       netLogs.length = 0;
@@ -536,9 +475,9 @@ export function getDevModeClientShim() {
     drawerEl.querySelector("#__scors_close_btn").addEventListener("click", () => {
       isOpen = false;
       drawerEl.style.display = "none";
+      syncFloatingPositions();
     });
 
-    // Settings persistence toggle
     const persistBtn = drawerEl.querySelector("#__scors_persist_btn");
     function syncPersistBtn() {
       const yes = isPersistEnabled();
@@ -561,13 +500,13 @@ export function getDevModeClientShim() {
       syncPersistBtn();
     });
 
-    // Lock button
     drawerEl.querySelector("#__scors_lock_btn").addEventListener("click", () => {
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(TOKEN_KEY);
       localStorage.setItem(PERSIST_KEY, "false");
       isOpen = false;
       drawerEl.style.display = "none";
+      syncFloatingPositions();
       if (ballBtn) ballBtn.remove();
       ballBtn = null;
     });
@@ -607,6 +546,7 @@ export function getDevModeClientShim() {
     injectToggleBall();
     isOpen = true;
     drawerEl.style.display = "flex";
+    syncFloatingPositions();
     switchTab(activeTab);
   }
 
@@ -616,6 +556,7 @@ export function getDevModeClientShim() {
     } else {
       isOpen = false;
       drawerEl.style.display = "none";
+      syncFloatingPositions();
     }
   }
 
@@ -674,19 +615,18 @@ export function getDevModeClientShim() {
     });
   }
 
-  // Shortcut: Ctrl + Shift + X
   window.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "x") {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === "KeyX" || e.key.toLowerCase() === "x")) {
       e.preventDefault();
+      e.stopImmediatePropagation();
       if (isAuthenticated()) {
         toggleDrawer();
       } else {
         showPasswordModal();
       }
     }
-  });
+  }, true);
 
-  // Restore toggle ball (and open drawer if persist is set to Yes) on page load
   function onReady() {
     if (isAuthenticated()) {
       injectToggleBall();
