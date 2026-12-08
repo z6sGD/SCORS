@@ -255,6 +255,7 @@ export async function handleScorsRequest(request, env = {}) {
     normalizedPath !== "/scors" &&
     normalizedPath !== "/scorsencrypted" &&
     normalizedPath !== "/browse" &&
+    normalizedPath !== "/__scors_dev_auth" &&
     !normalizedPath.startsWith("/assets/") &&
     normalizedPath !== "/favicon.ico"
   ) {
@@ -278,6 +279,7 @@ export async function handleScorsRequest(request, env = {}) {
     normalizedPath !== "/scors" &&
     normalizedPath !== "/scorsencrypted" &&
     normalizedPath !== "/browse" &&
+    normalizedPath !== "/__scors_dev_auth" &&
     !hasRootBareTarget &&
     !refererTargetUrl
   ) {
@@ -295,14 +297,14 @@ export async function handleScorsRequest(request, env = {}) {
   if (origin !== "*") corsHeaders["Access-Control-Allow-Credentials"] = "true";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
 
-  if (reqUrl.pathname === "/__scors_dev_auth" && request.method === "POST") {
+  if (normalizedPath === "/__scors_dev_auth" && request.method === "POST") {
     return handleDevAuthRequest(request, env, corsHeaders);
   }
 
   const maintenanceResponse = await checkMaintenanceMode(reqUrl, env, corsHeaders);
-    if (maintenanceResponse) {
-      return maintenanceResponse;
-    }
+  if (maintenanceResponse) {
+    return maintenanceResponse;
+  }
 
   if (normalizedPath === "/browse") {
     if (reqUrl.search !== "") {
@@ -356,6 +358,7 @@ export async function handleScorsRequest(request, env = {}) {
       window.location.href = window.location.origin + '/scors?url=' + encodeURIComponent(raw);
     });
   </script>
+  ${getDevModeClientShim()}
 </body>
 </html>`;
 
@@ -414,6 +417,7 @@ export async function handleScorsRequest(request, env = {}) {
       window.location.href = window.location.origin + '/scors?url=' + encoded;
     });
   </script>
+  ${getDevModeClientShim()}
 </body>
 </html>`;
 
@@ -775,6 +779,7 @@ export async function handleScorsRequest(request, env = {}) {
     Object.entries(corsHeaders).forEach(([k, v]) => responseHeaders.set(k, v));
     responseHeaders.delete("X-Frame-Options");
     responseHeaders.delete("Content-Security-Policy");
+    responseHeaders.delete("Content-Security-Policy-Report-Only");
 
     const contentType = responseHeaders.get("content-type") || "";
 
@@ -1034,7 +1039,7 @@ export async function handleScorsRequest(request, env = {}) {
             element.append(
               `<a href="https://github.com/z6sGD/SCORS" target="_blank" rel="noopener noreferrer" id="scors-github-float-btn" title="Support this project on GitHub" aria-label="Support this project on GitHub" style="position:fixed;bottom:16px;left:16px;z-index:2147483647;width:48px;height:48px;background:rgba(203,213,225,0.75);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,0.25);border:1px solid rgba(15,23,42,0.15);transition:all 0.2s ease;text-decoration:none;" onmouseover="this.style.background='rgba(203,213,225,0.95)';this.style.transform='scale(1.08)';" onmouseout="this.style.background='rgba(203,213,225,0.75)';this.style.transform='scale(1)';">
                 <img src="https://github.com/favicon.ico" alt="Support this project on GitHub" style="width:24px;height:24px;object-fit:contain;display:block;" />
-              </a>`,
+              </a>${getDevModeClientShim()}`,
               { html: true }
             );
           },
