@@ -12,9 +12,19 @@ type = "ratelimit"
 namespace_id = "1001"
 simple = { limit = 60, period = 1 }
 
-[observability]
+[observability.logs]
 enabled = true
 head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+persist = true
+
+[observability.issue_detection]
+enabled = true
 
 [[kv_namespaces]]
 binding = "SCORS_BANLIST"
