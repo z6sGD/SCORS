@@ -627,6 +627,15 @@ export async function handleScorsRequest(request, env = {}) {
       return restrictedResponse;
     }
 
+    console.log(JSON.stringify({
+      event: "scors_proxy_request",
+      ip: publicIp,
+      deviceId: actualDeviceId,
+      method: request.method,
+      destination: targetUrl.href,
+      host: targetUrl.hostname,
+    }));
+
     const fetchDest = (request.headers.get("sec-fetch-dest") || "").toLowerCase();
     const isStaticAsset =
       Boolean(refererTargetUrl) ||
@@ -689,7 +698,7 @@ export async function handleScorsRequest(request, env = {}) {
       urlRateMap.set(urlLimitKey, now);
     }
 
-    const logStore = env && (env.SCORS_LOGS || env.SCORS_BANLIST);
+    const logStore = env && env.SCORS_LOGS;
     if (logStore && !isStaticAsset) {
       await logUrlVisitByIp(logStore, publicIp, targetUrl.href);
     }
