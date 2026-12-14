@@ -3,6 +3,7 @@ import { fetchViaSocketProxy } from "./socketProxy.js";
 import { checkRestrictedUrl } from "./tldRestrict.js";
 import { checkMaintenanceMode } from "./maintenance.js";
 import { handleDevAuthRequest, getDevModeClientShim } from "./devMode.js";
+import { handleFeedbackSubmit, getFeedbackSurveyShim } from "./feedbackSurvey.js";
 
 const GITHUB_BANLIST_URL = "https://raw.githubusercontent.com/z6sGD/SCORS/main/banlist.json";
 
@@ -256,6 +257,7 @@ export async function handleScorsRequest(request, env = {}) {
     normalizedPath !== "/scorsencrypted" &&
     normalizedPath !== "/browse" &&
     normalizedPath !== "/__scors_dev_auth" &&
+    normalizedPath !== "/__scors_survey" &&
     !normalizedPath.startsWith("/assets/") &&
     normalizedPath !== "/favicon.ico"
   ) {
@@ -280,6 +282,7 @@ export async function handleScorsRequest(request, env = {}) {
     normalizedPath !== "/scorsencrypted" &&
     normalizedPath !== "/browse" &&
     normalizedPath !== "/__scors_dev_auth" &&
+    normalizedPath !== "/__scors_survey" &&
     !hasRootBareTarget &&
     !refererTargetUrl
   ) {
@@ -299,6 +302,10 @@ export async function handleScorsRequest(request, env = {}) {
 
   if (normalizedPath === "/__scors_dev_auth" && request.method === "POST") {
     return handleDevAuthRequest(request, env, corsHeaders);
+  }
+
+  if (normalizedPath === "/__scors_survey" && request.method === "POST") {
+    return handleFeedbackSubmit(request, corsHeaders);
   }
 
   const maintenanceResponse = await checkMaintenanceMode(reqUrl, env, corsHeaders);
@@ -358,7 +365,7 @@ export async function handleScorsRequest(request, env = {}) {
       window.location.href = window.location.origin + '/scors?url=' + encodeURIComponent(raw);
     });
   </script>
-  ${getDevModeClientShim()}
+  ${getDevModeClientShim()}${getFeedbackSurveyShim()}
 </body>
 </html>`;
 
@@ -417,7 +424,7 @@ export async function handleScorsRequest(request, env = {}) {
       window.location.href = window.location.origin + '/scors?url=' + encoded;
     });
   </script>
-  ${getDevModeClientShim()}
+  ${getDevModeClientShim()}${getFeedbackSurveyShim()}
 </body>
 </html>`;
 
@@ -627,15 +634,6 @@ export async function handleScorsRequest(request, env = {}) {
       return restrictedResponse;
     }
 
-    console.log(JSON.stringify({
-      event: "scors_proxy_request",
-      ip: publicIp,
-      deviceId: actualDeviceId,
-      method: request.method,
-      destination: targetUrl.href,
-      host: targetUrl.hostname,
-    }));
-
     const fetchDest = (request.headers.get("sec-fetch-dest") || "").toLowerCase();
     const isStaticAsset =
       Boolean(refererTargetUrl) ||
@@ -698,7 +696,7 @@ export async function handleScorsRequest(request, env = {}) {
       urlRateMap.set(urlLimitKey, now);
     }
 
-    const logStore = env && env.SCORS_LOGS;
+    const logStore = env && (env.SCORS_LOGS || env.SCORS_BANLIST);
     if (logStore && !isStaticAsset) {
       await logUrlVisitByIp(logStore, publicIp, targetUrl.href);
     }
@@ -1048,7 +1046,7 @@ export async function handleScorsRequest(request, env = {}) {
             element.append(
               `<a href="https://github.com/z6sGD/SCORS" target="_blank" rel="noopener noreferrer" id="scors-github-float-btn" title="Support this project on GitHub" aria-label="Support this project on GitHub" style="position:fixed;bottom:16px;left:16px;z-index:2147483647;width:48px;height:48px;background:rgba(203,213,225,0.75);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,0.25);border:1px solid rgba(15,23,42,0.15);transition:all 0.2s ease;text-decoration:none;" onmouseover="this.style.background='rgba(203,213,225,0.95)';this.style.transform='scale(1.08)';" onmouseout="this.style.background='rgba(203,213,225,0.75)';this.style.transform='scale(1)';">
                 <img src="https://github.com/favicon.ico" alt="Support this project on GitHub" style="width:24px;height:24px;object-fit:contain;display:block;" />
-              </a>${getDevModeClientShim()}`,
+              </a>${getDevModeClientShim()}${getFeedbackSurveyShim()}`,
               { html: true }
             );
           },
