@@ -1,9 +1,30 @@
-const DEFAULT_RULES = {
-  domains: [".gov", ".space", ".mil"],
-  subdomains: ["admin."],
-  paths: ["/admin", "/wp-admin", "/wp-login"],
-  exact: ["stage.finassets.io/api"],
-};
+const DEFAULT_RULES_JSON = `{
+  "presets": {
+    "reason1": "Blacklisted due to suspicious requests from multiple IPs.",
+    "reason2": "Government and military domains cannot be accessed through SCORS.",
+    "reason3": "Administrative and login panels are restricted due to security issues.",
+    "reason4": "Blocked due to excessive bandwidth usage."
+  },
+  "domains": [
+    { "match": ".gov", "reason": "reason2" },
+    { "match": ".space", "reason": "reason1" },
+    { "match": ".mil", "reason": "reason2" }
+  ],
+  "subdomains": [
+    { "match": "admin.", "reason": "reason3" }
+  ],
+  "paths": [
+    { "match": "/admin", "reason": "reason3" },
+    { "match": "/wp-admin", "reason": "reason3" },
+    { "match": "/wp-login", "reason": "reason3" }
+  ],
+  "exact": [
+    { "match": "stage.finassets.io/api", "reason": "reason1" },
+    { "match": "app.glassesusa.com", "reason": "Please do not buy items using the SCORS API." }
+  ]
+}`;
+
+const DEFAULT_RULES = JSON.parse(DEFAULT_RULES_JSON);
 
 async function getBlocklistRules(env) {
   if (env && env.SCORS_BANLIST) {
@@ -12,10 +33,15 @@ async function getBlocklistRules(env) {
       if (raw) {
         const parsed = JSON.parse(raw);
         return {
+          presets:
+            parsed.presets && typeof parsed.presets === "object"
+              ? { ...DEFAULT_RULES.presets, ...parsed.presets }
+              : DEFAULT_RULES.presets,
           domains: Array.isArray(parsed.domains) ? parsed.domains : DEFAULT_RULES.domains,
           subdomains: Array.isArray(parsed.subdomains) ? parsed.subdomains : DEFAULT_RULES.subdomains,
           paths: Array.isArray(parsed.paths) ? parsed.paths : DEFAULT_RULES.paths,
           exact: Array.isArray(parsed.exact) ? parsed.exact : DEFAULT_RULES.exact,
+          reasons: parsed.reasons && typeof parsed.reasons === "object" ? parsed.reasons : DEFAULT_RULES.reasons,
         };
       }
     } catch (_) {}
@@ -23,10 +49,67 @@ async function getBlocklistRules(env) {
   return DEFAULT_RULES;
 }
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function extractRuleEntry(entry) {
+  if (entry && typeof entry === "object") {
+    return {
+      value: String(entry.match || entry.rule || entry.value || ""),
+      reason: entry.reason ? String(entry.reason) : null,
+    };
+  }
+  return {
+    value: String(entry ?? ""),
+    reason: null,
+  };
+}
+
+function applyPreset(reasonText, presetsMap) {
+  if (!reasonText || !presetsMap || typeof presetsMap !== "object") return reasonText;
+  const trimmed = reasonText.trim();
+  if (Object.prototype.hasOwnProperty.call(presetsMap, trimmed)) {
+    return String(presetsMap[trimmed]);
+  }
+  const lower = trimmed.toLowerCase();
+  for (const [k, v] of Object.entries(presetsMap)) {
+    if (String(k).toLowerCase().trim() === lower && v) {
+      return String(v);
+    }
+  }
+  return reasonText;
+}
+
+function resolveCustomReason(rawKey, inlineReason, reasonsMap, presetsMap) {
+  let chosen = inlineReason || null;
+
+  if (!chosen && reasonsMap && typeof reasonsMap === "object") {
+    const lowerKey = rawKey.toLowerCase().trim();
+    if (reasonsMap[rawKey]) {
+      chosen = String(reasonsMap[rawKey]);
+    } else if (reasonsMap[lowerKey]) {
+      chosen = String(reasonsMap[lowerKey]);
+    } else {
+      for (const [k, v] of Object.entries(reasonsMap)) {
+        if (String(k).toLowerCase().trim() === lowerKey && v) {
+          chosen = String(v);
+          break;
+        }
+      }
+    }
+  }
+
+  return chosen ? applyPreset(chosen, presetsMap) : null;
+}
+
 export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeaders = {}) {
   const rules = await getBlocklistRules(env);
 
-  // Support both a URL object and a raw URL/hostname string
   let parsedUrl;
   try {
     parsedUrl =
@@ -51,83 +134,88 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
   const fullNoWwwAndPath = `${hostWithoutWww}${normalizedPath}`;
 
   let matchedRule = null;
+  let customReason = null;
   let blockType = "Domain";
   let isPlural = true;
 
-  // 1. Check TLDs & Domains
-  const matchedDomain = rules.domains.find((entry) => {
-    const normalized = String(entry).toLowerCase().trim();
-    if (!normalized) return false;
+  for (const entry of rules.domains) {
+    const { value, reason } = extractRuleEntry(entry);
+    const normalized = value.toLowerCase().trim();
+    if (!normalized) continue;
     const bare = normalized.startsWith(".") ? normalized.slice(1) : normalized;
-    return cleanHost === bare || cleanHost.endsWith(`.${bare}`);
-  });
-  if (matchedDomain) {
-    matchedRule = `${matchedDomain} domains`;
-    blockType = "Domain";
-    isPlural = true;
-  }
-
-  // 2. Check Subdomains
-  if (!matchedRule) {
-    const matchedSubdomain = rules.subdomains.find((prefix) => {
-      const normalizedPrefix = String(prefix).toLowerCase().trim().replace(/^\.+/, "");
-      if (!normalizedPrefix) return false;
-      const withDot = normalizedPrefix.endsWith(".") ? normalizedPrefix : `${normalizedPrefix}.`;
-      return (
-        cleanHost.startsWith(withDot) ||
-        hostWithoutWww.startsWith(withDot) ||
-        cleanHost.includes(`.${withDot}`)
-      );
-    });
-    if (matchedSubdomain) {
-      matchedRule = `${matchedSubdomain}* subdomains`;
+    if (cleanHost === bare || cleanHost.endsWith(`.${bare}`)) {
+      matchedRule = `${value} domains`;
+      customReason = resolveCustomReason(value, reason, rules.reasons, rules.presets);
       blockType = "Domain";
       isPlural = true;
+      break;
     }
   }
 
-  // 3. Check Exact Host + Path (Singular!)
   if (!matchedRule) {
-    const matchedExact = rules.exact.find((rule) => {
-      const normalizedRule = String(rule)
+    for (const entry of rules.subdomains) {
+      const { value, reason } = extractRuleEntry(entry);
+      const normalizedPrefix = value.toLowerCase().trim().replace(/^\.+/, "");
+      if (!normalizedPrefix) continue;
+      const withDot = normalizedPrefix.endsWith(".") ? normalizedPrefix : `${normalizedPrefix}.`;
+      if (
+        cleanHost.startsWith(withDot) ||
+        hostWithoutWww.startsWith(withDot) ||
+        cleanHost.includes(`.${withDot}`)
+      ) {
+        matchedRule = `${value}* subdomains`;
+        customReason = resolveCustomReason(value, reason, rules.reasons, rules.presets);
+        blockType = "Domain";
+        isPlural = true;
+        break;
+      }
+    }
+  }
+
+  if (!matchedRule) {
+    for (const entry of rules.exact) {
+      const { value, reason } = extractRuleEntry(entry);
+      const normalizedRule = value
         .toLowerCase()
         .trim()
         .replace(/^https?:\/\//, "")
         .replace(/\/+$/, "");
-      if (!normalizedRule) return false;
-      return (
+      if (!normalizedRule) continue;
+      if (
         fullHostAndPath === normalizedRule ||
         fullHostAndPath.startsWith(`${normalizedRule}/`) ||
         fullNoWwwAndPath === normalizedRule ||
         fullNoWwwAndPath.startsWith(`${normalizedRule}/`)
-      );
-    });
-    if (matchedExact) {
-      matchedRule = matchedExact;
-      blockType = "URL";
-      isPlural = false;
+      ) {
+        matchedRule = value;
+        customReason = resolveCustomReason(value, reason, rules.reasons, rules.presets);
+        blockType = "URL";
+        isPlural = false;
+        break;
+      }
     }
   }
 
-  // 4. Check Path Keywords
   if (!matchedRule) {
-    const matchedPath = rules.paths.find((keyword) => {
-      const normalizedKw = String(keyword).toLowerCase().trim().replace(/\/+$/, "");
-      if (!normalizedKw) return false;
+    for (const entry of rules.paths) {
+      const { value, reason } = extractRuleEntry(entry);
+      const normalizedKw = value.toLowerCase().trim().replace(/\/+$/, "");
+      if (!normalizedKw) continue;
       const withSlash = normalizedKw.startsWith("/") ? normalizedKw : `/${normalizedKw}`;
-      return (
+      if (
         normalizedPath === withSlash ||
         normalizedPath.startsWith(`${withSlash}/`) ||
         normalizedPath.startsWith(`${withSlash}.`) ||
         normalizedPath.includes(`${withSlash}/`) ||
         normalizedPath.includes(`${withSlash}.`) ||
         normalizedPath.endsWith(withSlash)
-      );
-    });
-    if (matchedPath) {
-      matchedRule = `*${matchedPath} paths`;
-      blockType = "URL";
-      isPlural = true;
+      ) {
+        matchedRule = `*${value} paths`;
+        customReason = resolveCustomReason(value, reason, rules.reasons, rules.presets);
+        blockType = "URL";
+        isPlural = true;
+        break;
+      }
     }
   }
 
@@ -137,6 +225,9 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
 
   const haveHas = isPlural ? "have" : "has";
   const areIs = isPlural ? "are" : "is";
+  const reasonParagraph = customReason
+    ? `<p>${escapeHtml(customReason)}</p>`
+    : `<p><strong>${escapeHtml(matchedRule)}</strong> ${areIs} blacklisted due to suspicious requests from multiple IPs.</p>`;
 
   const restrictedHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -162,8 +253,8 @@ export async function checkRestrictedUrl(targetUrl, proxyOrigin, env, corsHeader
 <body>
   <div class="card">
     <div class="badge">${blockType} Blacklisted</div>
-    <h1><code>${matchedRule}</code> ${haveHas} been restricted</h1>
-    <p><strong>${matchedRule}</strong> ${areIs} blacklisted due to suspicious requests from multiple IPs.</p>
+    <h1><code>${escapeHtml(matchedRule)}</code> ${haveHas} been restricted</h1>
+    ${reasonParagraph}
     <p>Is your website blocked? Submit an appeal <a href="https://github.com/z6sGD/SCORS/issues" target="_blank" rel="noopener noreferrer">here</a>.</p>
     <a href="${proxyOrigin}/" class="btn">Return to SCORS</a>
   </div>
