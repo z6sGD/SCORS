@@ -20,7 +20,7 @@ const DEFAULT_RULES_JSON = `{
   ],
   "exact": [
     { "match": "stage.finassets.io/api", "reason": "reason1" },
-    { "match": "app.glassesusa.com", "reason": "Please do not buy items using the SCORS API." }
+    { "match": "glassesusa.com", "reason": "STOP BUYING GLASSES PLEASE" }
   ]
 }`;
 
