@@ -3,7 +3,8 @@ const DEFAULT_RULES_JSON = `{
     "reason1": "Blacklisted due to suspicious requests from multiple IPs.",
     "reason2": "Government and military domains cannot be accessed through SCORS.",
     "reason3": "Administrative and login panels are restricted due to security issues.",
-    "reason4": "Blocked due to excessive bandwidth usage."
+    "reason4": "Blocked due to excessive bandwidth usage.",
+    "reason5": "Please do not buy stuff using the SCORS API."
   },
   "websites": [
     { "match": "glassesusa.com", "reason": "STOP BUYING GLASSES PLEASE" }
@@ -19,7 +20,10 @@ const DEFAULT_RULES_JSON = `{
   "paths": [
     { "match": "/admin", "reason": "reason3" },
     { "match": "/wp-admin", "reason": "reason3" },
-    { "match": "/wp-login", "reason": "reason3" }
+    { "match": "/wp-login", "reason": "reason3" },
+    { "match": "/payment", "reason": "reason5" },
+    { "match": "/pay", "reason": "reason5" },
+    { "match": "/withdrawl", "reason": "reason5" }
   ],
   "exact": [
     { "match": "stage.finassets.io/api", "reason": "reason1" }
