@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>uh oh 404 but you found the pirate token</title>
+  <title>MAINTENANCE</title>
   <style>
     * {
       margin: 0;
@@ -58,34 +58,14 @@
   </style>
 </head>
 <body>
-
-  <video id="bg-video" class="bg-video" autoplay muted loop playsinline>
-    <source src="/assets/Pirate%20Token%20-%20Juice%20WRLD%20(Lyric%20Video).mp4" type="video/mp4">
-  </video>
-
   <div class="overlay">
-    <h1>uh oh 404</h1>
-    <p id="sound-hint">press any key for the pirate token</p>
+    <h1>Emergency Maintenance!</h1><br />
+    <p id="sound-hint">SCORS is currently under maintencance.</p><br />
+    <p id="sound-hint">We ask for your patience and cooperativeness as we try to fix this.</p><br />
+    <p id="sound-hint">Thank you.</p>
+    <p id="sound-hint">— SCORS Founder and CEO</p>
   </div>
 
-  <script>
-    const video = document.getElementById('bg-video');
-    const hint = document.getElementById('sound-hint');
-    const activationEvents = ['click', 'keydown', 'touchstart'];
-
-    function unlockAudio() {
-      video.muted = false;
-      video.play().then(() => {
-        hint.style.opacity = '0';
-        activationEvents.forEach(evt => document.removeEventListener(evt, unlockAudio));
-      }).catch(() => {
-        video.muted = true;
-        video.play();
-      });
-    }
-
-    activationEvents.forEach(evt => document.addEventListener(evt, unlockAudio));
-  </script>
 
 </body>
 </html>
