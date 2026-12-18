@@ -7,7 +7,8 @@ const DEFAULT_RULES_JSON = `{
     "reason5": "Please do not buy stuff using the SCORS API."
   },
   "websites": [
-    { "match": "glassesusa.com", "reason": "STOP BUYING GLASSES PLEASE" }
+    { "match": "glassesusa.com", "reason": "STOP BUYING GLASSES PLEASE" },
+    { "match": "ciqaqns.xmu.edu.cn", "reason": "reason4" }
   ],
   "domains": [
     { "match": ".gov", "reason": "reason2" },
